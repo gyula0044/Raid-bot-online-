@@ -14,7 +14,7 @@ const FILE=path.join(DATA_DIR,'moderation.json');
 const read=()=>{try{return JSON.parse(fs.readFileSync(FILE,'utf8'))}catch{return {guilds:{}}}};
 let store=read();
 const save=()=>{const tmp=FILE+'.tmp';fs.writeFileSync(tmp,JSON.stringify(store,null,2));fs.renameSync(tmp,FILE)};
-const cfg=g=>store.guilds[g]||(store.guilds[g]={settings:{},warnings:[],cases:[]});
+const cfg=g=>store.guilds[g]||(store.guilds[g]={settings:{automod:{enabled:false,blockInvites:false,spamLimit:5,spamWindow:7000,badWords:[],logChannelId:''},notes:{}},warnings:[],cases:[]});
 const addCase=(g,data)=>{const c=cfg(g);const id=(c.cases.at(-1)?.id||0)+1;const row={id,at:Date.now(),...data};c.cases.push(row);save();return row};
 const isMod=i=>i.memberPermissions?.has(PermissionFlagsBits.ModerateMembers)||i.memberPermissions?.has(PermissionFlagsBits.KickMembers)||i.memberPermissions?.has(PermissionFlagsBits.BanMembers)||i.memberPermissions?.has(PermissionFlagsBits.Administrator);
 const isAdmin=i=>i.memberPermissions?.has(PermissionFlagsBits.Administrator)||i.memberPermissions?.has(PermissionFlagsBits.ManageGuild);
@@ -37,14 +37,50 @@ new SlashCommandBuilder().setName('unlock').setDescription('Csatorna feloldása'
 new SlashCommandBuilder().setName('slowmode').setDescription('Lassú mód beállítása').addIntegerOption(o=>o.setName('masodperc').setDescription('0–21600').setMinValue(0).setMaxValue(21600).setRequired(true)),
 new SlashCommandBuilder().setName('userinfo').setDescription('Felhasználói információk').addUserOption(o=>o.setName('tag').setDescription('Tag').setRequired(true)),
 new SlashCommandBuilder().setName('history').setDescription('Moderációs előzmények').addUserOption(o=>o.setName('tag').setDescription('Tag').setRequired(true)),
-new SlashCommandBuilder().setName('modstats').setDescription('Moderátori statisztikák')
+new SlashCommandBuilder().setName('modstats').setDescription('Moderátori statisztikák'),
+new SlashCommandBuilder().setName('nickname').setDescription('Tag becenevének módosítása').addUserOption(o=>o.setName('tag').setDescription('Tag').setRequired(true)).addStringOption(o=>o.setName('nev').setDescription('Új becenév').setRequired(true).setMaxLength(32)),
+new SlashCommandBuilder().setName('note').setDescription('Moderátori megjegyzés hozzáadása').addUserOption(o=>o.setName('tag').setDescription('Tag').setRequired(true)).addStringOption(o=>o.setName('megjegyzes').setDescription('Megjegyzés').setRequired(true).setMaxLength(500)),
+new SlashCommandBuilder().setName('notes').setDescription('Moderátori megjegyzések').addUserOption(o=>o.setName('tag').setDescription('Tag').setRequired(true)),
+new SlashCommandBuilder().setName('automod').setDescription('Automatikus moderáció beállítása')
+ .addSubcommand(s=>s.setName('status').setDescription('Automod állapotának megtekintése'))
+ .addSubcommand(s=>s.setName('bekapcsol').setDescription('Automod bekapcsolása'))
+ .addSubcommand(s=>s.setName('kikapcsol').setDescription('Automod kikapcsolása'))
+ .addSubcommand(s=>s.setName('meghivok').setDescription('Discord meghívók szűrése').addBooleanOption(o=>o.setName('engedelyezve').setDescription('Be vagy ki').setRequired(true)))
+ .addSubcommand(s=>s.setName('spam').setDescription('Spamküszöb beállítása').addIntegerOption(o=>o.setName('darab').setDescription('Üzenetek száma (3–10)').setMinValue(3).setMaxValue(10).setRequired(true)))
+ .addSubcommand(s=>s.setName('tiltott_szo').setDescription('Tiltott szó hozzáadása').addStringOption(o=>o.setName('szo').setDescription('Szó vagy kifejezés').setRequired(true).setMaxLength(50)))
+ .addSubcommand(s=>s.setName('szo_torles').setDescription('Tiltott szó eltávolítása').addStringOption(o=>o.setName('szo').setDescription('Törlendő szó').setRequired(true).setMaxLength(50)))
+ .addSubcommand(s=>s.setName('naplo').setDescription('Moderációs naplócsatorna beállítása').addChannelOption(o=>o.setName('csatorna').setDescription('Naplócsatorna').addChannelTypes(ChannelType.GuildText).setRequired(true)))
 ];
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,GatewayIntentBits.MessageContent]});
 client.once('ready',async()=>{
  console.log('Moderator Bot online: '+client.user.tag);
  try{await new REST({version:'10'}).setToken(TOKEN).put(Routes.applicationCommands(client.user.id),{body:commands.map(x=>x.toJSON())});console.log('Global slash commands registered.')}catch(e){console.error('Command registration failed:',e)}
 });
-client.on('interactionCreate',async i=>{
+
+client.on('messageCreate',async m=>{
+ if(!m.guild||m.author.bot)return;
+ const a=cfg(m.guild.id).settings.automod;if(!a?.enabled)return;
+ const content=m.content||'',now=Date.now();
+ const hitInvite=a.blockInvites&&/(discord\\.gg\\/|discord(app)?\\.com\\/invite\\/)/i.test(content);
+ const hitWord=(a.badWords||[]).some(w=>w&&content.toLowerCase().includes(w));
+ const key=m.guild.id+':'+m.author.id,arr=recentMessages.get(key)||[];
+ const recent=arr.filter(t=>now-t<a.spamWindow);recent.push(now);recentMessages.set(key,recent);
+ const hitSpam=recent.length>=Number(a.spamLimit||5);
+ if(hitInvite||hitWord||hitSpam){
+  try{await m.delete();}catch(e){console.error('Automod delete:',e.message)}
+  if(hitSpam){recentMessages.set(key,[]);const member=await m.guild.members.fetch(m.author.id).catch(()=>null);if(member)await member.timeout(5*60*1000,'Automatikus spamvédelem').catch(()=>{});}
+  addCase(m.guild.id,{type:'AUTOMOD',userId:m.author.id,modId:client.user.id,reason:hitInvite?'Meghívólink':hitWord?'Tiltott szó':'Spamvédelem'});
+  const ch=a.logChannelId?await m.guild.channels.fetch(a.logChannelId).catch(()=>null):null;
+  if(ch?.isTextBased())ch.send({embeds:[new EmbedBuilder().setColor(0xD4AF37).setTitle('Automatikus moderáció').setDescription('Üzenet eltávolítva: <@'+m.author.id+'>').addFields({name:'Ok',value:hitInvite?'Meghívólink':hitWord?'Tiltott szó':'Spamvédelem'},{name:'Csatorna',value:'<#'+m.channelId+'>'})]}).catch(()=>{});
+ }
+});
+const recentMessages=new Map();
+async function sendLog(guild,embed){const a=cfg(guild.id).settings.automod, ch=a?.logChannelId?await guild.channels.fetch(a.logChannelId).catch(()=>null):null;if(ch?.isTextBased())await ch.send({embeds:[embed]}).catch(()=>{});}
+client.on('messageDelete',m=>{if(m.guild&&!m.author?.bot)sendLog(m.guild,new EmbedBuilder().setColor(0xD4AF37).setTitle('Üzenet törölve').setDescription('Csatorna: <#'+m.channelId+'>\\nSzerző: '+(m.author?.tag||'Ismeretlen')).addFields({name:'Üzenet',value:(m.content||'Nem elérhető').slice(0,1000)}));});
+client.on('messageUpdate',(oldM,newM)=>{if(newM.guild&&!newM.author?.bot&&oldM.content!==newM.content)sendLog(newM.guild,new EmbedBuilder().setColor(0xD4AF37).setTitle('Üzenet szerkesztve').setDescription('Csatorna: <#'+newM.channelId+'>\\nSzerző: '+(newM.author?.tag||'Ismeretlen')).addFields({name:'Előtte',value:(oldM.content||'Nem elérhető').slice(0,900)},{name:'Utána',value:(newM.content||'Nem elérhető').slice(0,900)}));});
+client.on('guildMemberAdd',m=>sendLog(m.guild,new EmbedBuilder().setColor(0x3BA55D).setTitle('Új tag').setDescription(m.user.tag+' csatlakozott.')));
+client.on('guildMemberRemove',m=>sendLog(m.guild,new EmbedBuilder().setColor(0xED4245).setTitle('Tag kilépett').setDescription(m.user.tag+' elhagyta a szervert.')));
+\nclient.on('interactionCreate',async i=>{
  if(!i.isChatInputCommand()||!i.guildId)return;
  const g=i.guildId,u=i.user.id,c=cfg(g),name=i.commandName;
  try{
@@ -62,13 +98,43 @@ client.on('interactionCreate',async i=>{
    const t=i.options.getUser('tag',true),list=c.cases.filter(x=>x.userId===t.id).slice(-15).reverse();
    return reply(i,list.length?list.map(x=>'#'+x.id+' • '+x.type+' • '+(x.reason||'Nincs indok')+' • '+new Date(x.at).toLocaleString('hu-HU')).join('\n'):'Nincs előzmény.');
   }
+  if(name==='automod'){
+   if(!isAdmin(i))return reply(i,'Az automod beállításához szerveradmin jogosultság kell.');
+   const sub=i.options.getSubcommand(),a=c.settings.automod||(c.settings.automod={enabled:false,blockInvites:false,spamLimit:5,spamWindow:7000,badWords:[],logChannelId:''});
+   if(sub==='status')return reply(i,'Automod: **'+(a.enabled?'bekapcsolva':'kikapcsolva')+'**\\nMeghívószűrés: '+(a.blockInvites?'be':'ki')+'\\nSpamküszöb: '+a.spamLimit+' üzenet / 7 mp\\nTiltott szavak: '+(a.badWords.length?a.badWords.join(', '):'nincs')+'\\nNapló: '+(a.logChannelId?'<#'+a.logChannelId+'>':'nincs beállítva'));
+   if(sub==='bekapcsol')a.enabled=true;
+   if(sub==='kikapcsol')a.enabled=false;
+   if(sub==='meghivok')a.blockInvites=i.options.getBoolean('engedelyezve',true);
+   if(sub==='spam')a.spamLimit=i.options.getInteger('darab',true);
+   if(sub==='tiltott_szo'){const w=i.options.getString('szo',true).toLowerCase();if(!a.badWords.includes(w))a.badWords.push(w);}
+   if(sub==='szo_torles'){const w=i.options.getString('szo',true).toLowerCase();a.badWords=a.badWords.filter(x=>x!==w);}
+   if(sub==='naplo')a.logChannelId=i.options.getChannel('csatorna',true).id;
+   save();return reply(i,'Automod beállítás mentve.');
+  }
+  if(name==='note'){
+   if(!isMod(i))return reply(i,'Nincs jogosultságod.');
+   const t=i.options.getUser('tag',true),note=i.options.getString('megjegyzes',true);
+   c.settings.notes||(c.settings.notes={});c.settings.notes[t.id]||(c.settings.notes[t.id]=[]);
+   c.settings.notes[t.id].push({text:note,modId:u,at:Date.now()});addCase(g,{type:'NOTE',userId:t.id,modId:u,reason:note});
+   return reply(i,'Megjegyzés elmentve '+t.tag+' profiljához.');
+  }
+  if(name==='notes'){
+   if(!isMod(i))return reply(i,'Nincs jogosultságod.');
+   const t=i.options.getUser('tag',true),list=c.settings.notes?.[t.id]||[];
+   return reply(i,list.length?list.slice(-10).map(x=>new Date(x.at).toLocaleString('hu-HU')+' • '+x.text+' • <@'+x.modId+'>').join('\\n'):'Ehhez a taghoz nincs megjegyzés.');
+  }
+  if(name==='nickname'){
+   if(!i.memberPermissions.has(PermissionFlagsBits.ManageNicknames))return reply(i,'Ehhez Becenevek kezelése jogosultság kell.');
+   const t=i.options.getUser('tag',true),m=await i.guild.members.fetch(t.id),nick=i.options.getString('nev',true);
+   await m.setNickname(nick,'Moderátori művelet');addCase(g,{type:'NICKNAME',userId:t.id,modId:u,reason:'Új becenév: '+nick});return reply(i,'Becenév módosítva: '+t.tag);
+  }
   if(name==='modstats'){
    if(!isMod(i))return reply(i,'Nincs jogosultságod.');
    const counts={};for(const x of c.cases)counts[x.modId]=(counts[x.modId]||0)+1;
    const body=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([id,n])=>'<@'+id+'> — '+n+' művelet').join('\n')||'Még nincs rögzített moderációs művelet.';
    return reply(i,body);
   }
-  if(name==='warn'||name==='clearwarns'||name==='timeout'||name==='untimeout'||name==='kick'||name==='ban'||name==='tempban'||name==='unban'||name==='purge'||name==='lock'||name==='unlock'||name==='slowmode'){
+  if(name==='warn'||name==='clearwarns'||name==='timeout'||name==='untimeout'||name==='kick'||name==='ban'||name==='tempban'||name==='unban'||name==='purge'||name==='lock'||name==='unlock'||name==='slowmode'||name==='nickname'){
    if(!isMod(i))return reply(i,'Nincs jogosultságod a moderációs művelethez.');
   }
   if(name==='warn'){
