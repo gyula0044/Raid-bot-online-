@@ -41,6 +41,7 @@ new SlashCommandBuilder().setName('modstats').setDescription('Moderátori statis
 new SlashCommandBuilder().setName('nickname').setDescription('Tag becenevének módosítása').addUserOption(o=>o.setName('tag').setDescription('Tag').setRequired(true)).addStringOption(o=>o.setName('nev').setDescription('Új becenév').setRequired(true).setMaxLength(32)),
 new SlashCommandBuilder().setName('note').setDescription('Moderátori megjegyzés hozzáadása').addUserOption(o=>o.setName('tag').setDescription('Tag').setRequired(true)).addStringOption(o=>o.setName('megjegyzes').setDescription('Megjegyzés').setRequired(true).setMaxLength(500)),
 new SlashCommandBuilder().setName('notes').setDescription('Moderátori megjegyzések').addUserOption(o=>o.setName('tag').setDescription('Tag').setRequired(true)),
+new SlashCommandBuilder().setName('embed').setDescription('Embed üzenet küldése').addStringOption(o=>o.setName('cim').setDescription('Embed címe').setRequired(true).setMaxLength(256)).addStringOption(o=>o.setName('leiras').setDescription('Embed szövege').setRequired(true).setMaxLength(4000)).addStringOption(o=>o.setName('szin').setDescription('Hex szín, pl. #D4AF37').setRequired(false).setMaxLength(7)).addChannelOption(o=>o.setName('csatorna').setDescription('Célcsatorna').addChannelTypes(ChannelType.GuildText).setRequired(true)),
 new SlashCommandBuilder().setName('automod').setDescription('Automatikus moderáció beállítása')
  .addSubcommand(s=>s.setName('status').setDescription('Automod állapotának megtekintése'))
  .addSubcommand(s=>s.setName('bekapcsol').setDescription('Automod bekapcsolása'))
@@ -80,10 +81,19 @@ client.on('messageDelete',m=>{if(m.guild&&!m.author?.bot)sendLog(m.guild,new Emb
 client.on('messageUpdate',(oldM,newM)=>{if(newM.guild&&!newM.author?.bot&&oldM.content!==newM.content)sendLog(newM.guild,new EmbedBuilder().setColor(0xD4AF37).setTitle('Üzenet szerkesztve').setDescription('Csatorna: <#'+newM.channelId+'>\\nSzerző: '+(newM.author?.tag||'Ismeretlen')).addFields({name:'Előtte',value:(oldM.content||'Nem elérhető').slice(0,900)},{name:'Utána',value:(newM.content||'Nem elérhető').slice(0,900)}));});
 client.on('guildMemberAdd',m=>sendLog(m.guild,new EmbedBuilder().setColor(0x3BA55D).setTitle('Új tag').setDescription(m.user.tag+' csatlakozott.')));
 client.on('guildMemberRemove',m=>sendLog(m.guild,new EmbedBuilder().setColor(0xED4245).setTitle('Tag kilépett').setDescription(m.user.tag+' elhagyta a szervert.')));
-\nclient.on('interactionCreate',async i=>{
+
+client.on('interactionCreate',async i=>{
  if(!i.isChatInputCommand()||!i.guildId)return;
  const g=i.guildId,u=i.user.id,c=cfg(g),name=i.commandName;
  try{
+  if(name==='embed'){
+   if(!isAdmin(i))return reply(i,'Az embed küldéséhez szerveradmin jogosultság kell.');
+   const title=i.options.getString('cim',true),description=i.options.getString('leiras',true),rawColor=i.options.getString('szin')||'#D4AF37',channel=i.options.getChannel('csatorna',true);
+   const color=rawColor.match(/^#?[0-9a-fA-F]{6}$/)?parseInt(rawColor.replace('#',''),16):0xD4AF37;
+   const embed=new EmbedBuilder().setColor(color).setTitle(title).setDescription(description).setTimestamp();
+   await channel.send({embeds:[embed]});
+   return reply(i,'Embed sikeresen elküldve ide: <#'+channel.id+'>');
+  }
   if(name==='userinfo'){
    const user=i.options.getUser('tag',true),member=await i.guild.members.fetch(user.id).catch(()=>null);
    return i.reply({embeds:[new EmbedBuilder().setColor(0xD4AF37).setTitle('Felhasználói adatok').setThumbnail(user.displayAvatarURL()).addFields({name:'Felhasználó',value:user.tag},{name:'ID',value:user.id},{name:'Csatlakozott',value:member?.joinedAt?.toLocaleString('hu-HU')||'Nem elérhető'},{name:'Fiók létrehozva',value:user.createdAt.toLocaleString('hu-HU')})],ephemeral:true});
