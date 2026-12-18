@@ -35,7 +35,9 @@ Szükséges jogosultságok: View Channels, Send Messages, Embed Links, Read Mess
 - 1v1 kihívás: a panel **1v1 párbaj** gombjával indítható; az ellenfél Discord-azonosítóját, a tétet és a játéktípust egy űrlapon lehet megadni. A kihívott elfogadhatja vagy elutasíthatja.
 - Bajnokság: a panel **Bajnokság létrehozása**, **Nevezés**, **Bajnokság állapota** és **Bajnokság indítása** gombjaival kezelhető. Kieséses, 2–8 fős verseny; a teljes nevezési díj a bajnoké.
 - Admin: `/kaszino-admin egyenleg` és `/kaszino-admin statusz`.
-- Játékok: slot, rulett, blackjack, kocka, fej/írás; közös többjátékos rulett (max. 10 fő); 1v1 kihívás kockával vagy pénzfeldobással; 2–8 fős kieséses bajnokság.
+- Játékok: slot, rulett, interaktív blackjack (lapkérés/megállás), kocka, választható FEJ/ÍRÁS; közös többjátékos rulett (max. 10 fő); 1v1 kihívás kockával vagy pénzfeldobással; 2–8 fős kieséses bajnokság.
 - Kezdő egyenleg: 10 000 virtuális kredit; napi bónusz: 1 000 kredit.
 - A kaszinó adatai külön `casino.json` fájlban, a `DATA_DIR` alatt tárolódnak (Railway esetén a tartós `/data` volume-on).
 - A kreditek ingyenesek, nem vásárolhatók és nem válthatók valódi pénzre.
+- A kaszinó adminisztrátori kikapcsolása a panel összes játékosműveletét letiltja.
+- A kaszinó és a moderáció adatai külön fájlban maradnak.
