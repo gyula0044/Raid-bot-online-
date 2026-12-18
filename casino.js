@@ -21,7 +21,7 @@ const panel=[
   new ButtonBuilder().setCustomId('casino:profile').setLabel('Profilom').setEmoji('👤').setStyle(ButtonStyle.Secondary),
   new ButtonBuilder().setCustomId('casino:daily').setLabel('Napi bónusz').setEmoji('🎁').setStyle(ButtonStyle.Success),
   new ButtonBuilder().setCustomId('casino:top').setLabel('Toplista').setEmoji('🏆').setStyle(ButtonStyle.Secondary),
-  new ButtonBuilder().setCustomId('casino:table').setLabel('Többjátékos asztal').setEmoji('👥').setStyle(ButtonStyle.Success))
+  new ButtonBuilder().setCustomId('casino:roulette-table').setLabel('Közös rulett').setEmoji('👥').setStyle(ButtonStyle.Success))
 ];
 const casinoCommands=[
  new SlashCommandBuilder().setName('kaszino-panel').setDescription('Nyilvános kaszinópanel'),
@@ -83,9 +83,44 @@ async function handleCasinoInteraction(i){
  if(action==='profile'){const p=player(i.guildId,i.user.id);save();await i.reply({embeds:[emb('👤 Kaszinóprofil','Játékos: **'+i.user.username+'**\nEgyenleg: **'+fmt(p.balance)+' kredit**\nJátékok: **'+p.games+'**\nGyőzelmek: **'+p.wins+'**\nVereségek: **'+p.losses+'**\nNettó eredmény: **'+(p.net>=0?'+':'-')+fmt(Math.abs(p.net))+' kredit**')],ephemeral:true});return true}
  if(action==='daily'){const p=player(i.guildId,i.user.id),now=Date.now(),day=86400000;if(now-p.lastDaily<day){const left=day-(now-p.lastDaily);await i.reply({content:'A napi bónuszt már felvetted. Várj még '+Math.floor(left/3600000)+' óra '+Math.ceil(left%3600000/60000)+' percet.',ephemeral:true});return true}p.lastDaily=now;p.balance+=DAILY;save();await i.reply({embeds:[emb('🎁 Napi bónusz','Jóváírtunk **'+fmt(DAILY)+' kreditet**. Egyenleged: **'+fmt(p.balance)+' kredit**.',0x3BA55D)],ephemeral:true});return true}
  if(action==='top'){const rows=Object.entries(g.players).sort((a,b)=>b[1].balance-a[1].balance).slice(0,10),desc=rows.length?rows.map((r,n)=>'**'+(n+1)+'.** <@'+r[0]+'> — '+fmt(r[1].balance)+' kredit').join('\n'):'Még nincs rangsorolt játékos.';await i.reply({embeds:[emb('🏆 Kaszinó toplista',desc)],ephemeral:true});return true}
- if(action==='table'){const id=Date.now()+'-'+i.user.id;g.tables[id]={host:i.user.id,players:[i.user.id],status:'open'};save();const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('casino:join:'+id).setLabel('Csatlakozás').setEmoji('🤝').setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId('casino:roll:'+id).setLabel('Kockapárbaj indítása').setEmoji('🎲').setStyle(ButtonStyle.Primary));await i.reply({embeds:[emb('👥 Többjátékos asztal','Házigazda: '+i.user+'\nJátékosok: 1/4\nCsatlakozzatok a közös kockapárbajhoz!')],components:[row]});return true}
- if(action.startsWith('join:')){const t=g.tables[action.slice(5)];if(!t||t.status!=='open'){await i.reply({content:'Ez az asztal már nem elérhető.',ephemeral:true});return true}if(!t.players.includes(i.user.id)&&t.players.length<4)t.players.push(i.user.id);save();await i.reply({content:'Csatlakoztál az asztalhoz. Játékosok: '+t.players.length+'/4.',ephemeral:true});return true}
- if(action.startsWith('roll:')){const t=g.tables[action.slice(5)];if(!t||t.host!==i.user.id||t.status!=='open'){await i.reply({content:'Csak a házigazda indíthatja a játékot.',ephemeral:true});return true}if(t.players.length<2){await i.reply({content:'Legalább két játékos szükséges.',ephemeral:true});return true}t.status='finished';const results=t.players.map(id=>({id,roll:1+Math.floor(Math.random()*6)})).sort((a,b)=>b.roll-a.roll);save();await i.update({embeds:[emb('🎲 Kockapárbaj eredménye',results.map((r,n)=>'**'+(n+1)+'.** <@'+r.id+'> — '+r.roll).join('\n')+'\n\nGyőztes: <@'+results[0].id+'>')],components:[]});return true}
+ if(action==='roulette-table'){
+  const id=Date.now()+'-'+i.user.id;
+  g.tables[id]={host:i.user.id,players:{},status:'open',createdAt:Date.now()};save();
+  const rows=[
+   new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('casino:rjoin:red:'+id).setLabel('Piros').setEmoji('🔴').setStyle(ButtonStyle.Danger),
+    new ButtonBuilder().setCustomId('casino:rjoin:black:'+id).setLabel('Fekete').setEmoji('⚫').setStyle(ButtonStyle.Secondary)),
+   new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('casino:rspin:'+id).setLabel('Rulett megpörgetése').setEmoji('🎡').setStyle(ButtonStyle.Success))
+  ];
+  await i.reply({embeds:[emb('🎡 Közös rulettasztal','Házigazda: '+i.user+'\\nTét: **100 kredit/fő**\\nVálassz oldalt: piros vagy fekete. Legfeljebb 10 játékos csatlakozhat.\\nA házigazda indítja a pörgetést.')],components:rows});return true
+ }
+ if(action.startsWith('rjoin:')){
+  const parts=action.split(':'),side=parts[2],id=parts.slice(3).join(':'),t=g.tables[id],p=player(i.guildId,i.user.id);
+  if(!t||t.status!=='open'){await i.reply({content:'Ez a rulettasztal már lezárult.',ephemeral:true});return true}
+  if(!['red','black'].includes(side)){await i.reply({content:'Érvénytelen választás.',ephemeral:true});return true}
+  if(t.players[i.user.id]){await i.reply({content:'Már megtetted a tégedet ezen az asztalon.',ephemeral:true});return true}
+  if(Object.keys(t.players).length>=10){await i.reply({content:'Az asztal megtelt (10 játékos).',ephemeral:true});return true}
+  if(p.balance<100){await i.reply({content:'Nincs elég kredited a 100 kredites téthez.',ephemeral:true});return true}
+  p.balance-=100;p.games++;p.net-=100;p.wagered=(p.wagered||0)+100;t.players[i.user.id]=side;save();
+  await i.reply({content:'Beszálltál a közös rulettbe: **'+(side==='red'?'PIROS':'FEKETE')+'**. Levontunk 100 kreditet. Egyenleged: **'+fmt(p.balance)+' kredit**.',ephemeral:true});return true
+ }
+ if(action.startsWith('rspin:')){
+  const id=action.slice(6),t=g.tables[id];
+  if(!t||t.status!=='open'){await i.reply({content:'Ez az asztal már lezárult.',ephemeral:true});return true}
+  if(t.host!==i.user.id){await i.reply({content:'A rulettet csak az asztal házigazdája pörgetheti meg.',ephemeral:true});return true}
+  const entries=Object.entries(t.players);
+  if(entries.length<2){await i.reply({content:'Legalább két játékosnak kell csatlakoznia.',ephemeral:true});return true}
+  t.status='finished';
+  const n=Math.floor(Math.random()*37),color=n===0?'green':n%2===0?'red':'black';
+  const lines=entries.map(([uid,side])=>{
+   const p=player(i.guildId,uid),won=color!=='green'&&side===color,payout=won?190:0;
+   p.balance+=payout;p.net=(p.net||0)+payout;if(won)p.wins++;else p.losses++;
+   return (won?'🟢':'🔴')+' <@'+uid+'> — '+(side==='red'?'piros':'fekete')+' — '+(won?'NYERT (+190 kredit)':'vesztett');
+  });
+  save();
+  await i.update({embeds:[emb('🎡 Közös rulett eredménye','A kerék száma: **'+n+'** — **'+(color==='green'?'ZÖLD':color==='red'?'PIROS':'FEKETE')+'**\\n\\n'+lines.join('\\n')+'\\n\\nMinden játékos saját egyenlegén került elszámolásra.')],components:[]});return true
+ }
  return false;
 }
 module.exports={casinoCommands,handleCasinoInteraction};
