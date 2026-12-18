@@ -64,7 +64,7 @@ client.on('messageCreate',async m=>{
  if(!m.guild||m.author.bot)return;
  const a=cfg(m.guild.id).settings.automod;if(!a?.enabled)return;
  const content=m.content||'',now=Date.now();
- const hitInvite=a.blockInvites&&/(discord\\.gg\\/|discord(app)?\\.com\\/invite\\/)/i.test(content);
+ const hitInvite=a.blockInvites&&/(discord\.gg\/|discord(app)?\.com\/invite\/)/i.test(content);
  const hitWord=(a.badWords||[]).some(w=>w&&content.toLowerCase().includes(w));
  const key=m.guild.id+':'+m.author.id,arr=recentMessages.get(key)||[];
  const recent=arr.filter(t=>now-t<a.spamWindow);recent.push(now);recentMessages.set(key,recent);
