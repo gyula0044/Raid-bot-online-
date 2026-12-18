@@ -26,6 +26,11 @@ const panel=[
 const casinoCommands=[
  new SlashCommandBuilder().setName('kaszino-panel').setDescription('Nyilvános kaszinópanel'),
  new SlashCommandBuilder().setName('kaszino-egyenleg').setDescription('Saját kredit-egyenleg'),
+ new SlashCommandBuilder().setName('kaszino-parbaj').setDescription('Hívj ki valakit egy 1v1 kaszinópárbajra')
+  .addUserOption(o=>o.setName('ellenfel').setDescription('Kit hívsz ki?').setRequired(true))
+  .addIntegerOption(o=>o.setName('tet').setDescription('Mindkét játékos ennyit tesz fel').setRequired(true).setMinValue(100).setMaxValue(10000))
+  .addStringOption(o=>o.setName('jatek').setDescription('Párbaj típusa').setRequired(true)
+   .addChoices({name:'Kockapárbaj',value:'dice'},{name:'Pénzfeldobás',value:'coin'})),
  new SlashCommandBuilder().setName('kaszino-admin').setDescription('Kaszinó adminisztráció')
  .addSubcommand(s=>s.setName('egyenleg').setDescription('Játékos kreditjének módosítása')
   .addUserOption(o=>o.setName('tag').setDescription('Játékos').setRequired(true))
@@ -59,6 +64,19 @@ async function play(i,kind){
 }
 async function handleCasinoInteraction(i){
  if(!i.guildId)return false;
+ if(i.isChatInputCommand()&&i.commandName==='kaszino-parbaj'){
+  const opponent=i.options.getUser('ellenfel',true),stake=i.options.getInteger('tet',true),kind=i.options.getString('jatek',true);
+  if(opponent.bot||opponent.id===i.user.id){await i.reply({content:'Botot vagy saját magadat nem hívhatod ki.',ephemeral:true});return true}
+  const a=player(i.guildId,i.user.id),b=player(i.guildId,opponent.id);
+  if(a.balance<stake){await i.reply({content:'Nincs elég kredited ehhez a téthez.',ephemeral:true});return true}
+  const id=Date.now()+'-'+i.user.id+'-'+opponent.id;
+  g.tables['duel-'+id]={type:'duel',host:i.user.id,opponent:opponent.id,stake,kind,status:'pending',createdAt:Date.now()};
+  save();
+  const row=new ActionRowBuilder().addComponents(
+   new ButtonBuilder().setCustomId('casino:duel-accept:'+id).setLabel('Elfogadás').setEmoji('⚔️').setStyle(ButtonStyle.Success),
+   new ButtonBuilder().setCustomId('casino:duel-decline:'+id).setLabel('Elutasítás').setStyle(ButtonStyle.Danger));
+  await i.reply({content:opponent.toString()+' kihívást kaptál '+i.user.toString()+' játékostól!\\nTét: **'+fmt(stake)+' kredit/fő** • Játék: **'+(kind==='dice'?'Kockapárbaj':'Pénzfeldobás')+'**\\nA nyertes mindkét tétet megkapja.',components:[row]});return true
+ }
  if(i.isChatInputCommand()){
   if(i.commandName==='kaszino-panel'){
    const g=gd(i.guildId);if(g.settings.enabled===false){await i.reply({content:'A kaszinó jelenleg szünetel.',ephemeral:true});return true}
@@ -78,6 +96,23 @@ async function handleCasinoInteraction(i){
  }
  if(!i.isButton()||!i.customId.startsWith('casino:'))return false;
  const action=i.customId.slice(7),g=gd(i.guildId);
+ if(action.startsWith('duel-accept:')||action.startsWith('duel-decline:')){
+  const accept=action.startsWith('duel-accept:'),id=action.slice(12),d=g.tables['duel-'+id];
+  if(!d||d.status!=='pending'){await i.reply({content:'Ez a kihívás már nem aktív.',ephemeral:true});return true}
+  if(i.user.id!==d.opponent){await i.reply({content:'Ezt a kihívást csak a meghívott játékos kezelheti.',ephemeral:true});return true}
+  if(!accept){d.status='declined';save();await i.update({content:'A kihívást elutasították.',components:[]});return true}
+  const a=player(i.guildId,d.host),b=player(i.guildId,d.opponent);
+  if(a.balance<d.stake||b.balance<d.stake){d.status='cancelled';save();await i.update({content:'A párbaj megszakadt: valamelyik játékosnak már nincs elegendő kreditje.',components:[]});return true}
+  a.balance-=d.stake;b.balance-=d.stake;a.games++;b.games++;a.net-=d.stake;b.net-=d.stake;
+  let av,bv,detail='';
+  if(d.kind==='dice'){av=1+Math.floor(Math.random()*6);bv=1+Math.floor(Math.random()*6);detail='🎲 Dobások: <@'+d.host+'> **'+av+'**, <@'+d.opponent+'> **'+bv+'**.'}
+  else {av=Math.random()<.5?0:1;bv=1-av;detail='🪙 Eredmény: <@'+d.host+'> **'+(av?'FEJ':'ÍRÁS')+'**, <@'+d.opponent+'> **'+(bv?'FEJ':'ÍRÁS')+'**.'}
+  d.status='finished';
+  if(av===bv){a.balance+=d.stake;b.balance+=d.stake;a.net+=d.stake;b.net+=d.stake;detail+='\\nDöntetlen! Mindkét tét visszajár.'}
+  else {const winner=av>bv?a:b,loser=av>bv?b:a;winner.balance+=d.stake*2;winner.net+=d.stake*2;winner.wins++;loser.losses++;detail+='\\n🏆 Győztes: <@'+(av>bv?d.host:d.opponent)+'> — **+'+fmt(d.stake*2)+' kredit**.'}
+  save();await i.update({content:null,embeds:[emb('⚔️ 1v1 párbaj végeredménye',detail+'\\nTét: **'+fmt(d.stake)+' kredit/fő**')],components:[]});return true
+ }
+
  if(g.settings.enabled===false){await i.reply({content:'A kaszinó jelenleg szünetel.',ephemeral:true});return true}
  if(['slot','roulette','blackjack','dice','coin'].includes(action)){await play(i,action);return true}
  if(action==='profile'){const p=player(i.guildId,i.user.id);save();await i.reply({embeds:[emb('👤 Kaszinóprofil','Játékos: **'+i.user.username+'**\nEgyenleg: **'+fmt(p.balance)+' kredit**\nJátékok: **'+p.games+'**\nGyőzelmek: **'+p.wins+'**\nVereségek: **'+p.losses+'**\nNettó eredmény: **'+(p.net>=0?'+':'-')+fmt(Math.abs(p.net))+' kredit**')],ephemeral:true});return true}
