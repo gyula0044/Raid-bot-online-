@@ -91,6 +91,7 @@ async function handleCasinoInteraction(i){
  }
  if((!i.isButton()&&!i.isModalSubmit())||!i.customId.startsWith('casino:'))return false;
  const action=i.customId.slice(7),g=gd(i.guildId);
+ if(g.settings.enabled===false){await i.reply({content:'A kaszinó jelenleg szünetel.',ephemeral:true});return true}
  if(i.isButton()&&action==='duel-create'){
   const m=new ModalBuilder().setCustomId('casino:duel-modal').setTitle('1v1 párbaj indítása');
   m.addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('opponent').setLabel('Ellenfél Discord ID-ja').setStyle(TextInputStyle.Short).setRequired(true).setMinLength(17).setMaxLength(20)),new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('stake').setLabel('Tét játékosonként (100–10 000)').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(5)),new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('kind').setLabel('Játék: dice vagy coin').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(4).setValue('dice')));
