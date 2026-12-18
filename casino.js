@@ -10,6 +10,11 @@ function save(){const t=FILE+'.tmp';fs.writeFileSync(t,JSON.stringify(db,null,2)
 function gd(id){return db.guilds[id]||(db.guilds[id]={players:{},tables:{},settings:{enabled:true}})}
 function player(g,u){const x=gd(g);return x.players[u]||(x.players[u]={balance:START,lastDaily:0,games:0,wins:0,losses:0,net:0})}
 const fmt=n=>Math.max(0,Math.floor(n)).toLocaleString('hu-HU');
+const cardValue=hand=>{let total=0,aces=0;for(const c of hand){if(c.rank==='A'){total+=11;aces++}else total+=['K','Q','J'].includes(c.rank)?10:Number(c.rank)}while(total>21&&aces>0){total-=10;aces--}return total};
+const drawCard=deck=>deck.pop();
+const makeDeck=()=>{const ranks=['A','2','3','4','5','6','7','8','9','10','J','Q','K'],suits=['♠️','♥️','♦️','♣️'],deck=[];for(const suit of suits)for(const rank of ranks)deck.push({rank,suit});for(let n=deck.length-1;n>0;n--){const j=Math.floor(Math.random()*(n+1));[deck[n],deck[j]]=[deck[j],deck[n]]}return deck};
+const showHand=hand=>hand.map(c=>c.rank+c.suit).join(' ');
+
 const emb=(title,desc,color=0xD4AF37)=>new EmbedBuilder().setColor(color).setTitle(title).setDescription(desc).setFooter({text:'ROB RUN HUNGARY • Ingyenes virtuális kreditek'});
 const panel=[
  new ActionRowBuilder().addComponents(
@@ -155,7 +160,39 @@ async function handleCasinoInteraction(i){
  }
 
  if(g.settings.enabled===false){await i.reply({content:'A kaszinó jelenleg szünetel.',ephemeral:true});return true}
- if(['slot','roulette','blackjack','dice','coin'].includes(action)){await play(i,action);return true}
+ if(action==='coin'){
+  const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('casino:coin-pick:head').setLabel('FEJ').setEmoji('🪙').setStyle(ButtonStyle.Primary),new ButtonBuilder().setCustomId('casino:coin-pick:tail').setLabel('ÍRÁS').setEmoji('🪙').setStyle(ButtonStyle.Secondary));
+  await i.reply({content:'Válaszd ki, melyik oldalra teszel!',components:[row],ephemeral:true});return true
+ }
+ if(action.startsWith('coin-pick:')){
+  const p=player(i.guildId,i.user.id),stake=100;if(p.balance<stake){await i.reply({content:'Nincs elég kredited. Vedd fel a napi bónuszt!',ephemeral:true});return true}
+  const choice=action.endsWith(':head')?'FEJ':'ÍRÁS',result=Math.random()<.5?'FEJ':'ÍRÁS',won=choice===result,payout=won?190:0;
+  p.balance-=stake;p.balance+=payout;p.games++;p.net+=payout-stake;if(won)p.wins++;else p.losses++;save();
+  await i.update({content:'🪙 Eredmény: **'+result+'**. Választásod: **'+choice+'**. '+(won?'Nyertél 90 kreditet!':'Most nem nyertél.')+' Egyenleg: **'+fmt(p.balance)+' kredit**.',components:[]});return true
+ }
+ if(action==='blackjack'){
+  const p=player(i.guildId,i.user.id),stake=100;if(p.balance<stake){await i.reply({content:'Nincs elég kredited. Vedd fel a napi bónuszt!',ephemeral:true});return true}
+  p.balance-=stake;p.games++;p.net-=stake;
+  const id=Date.now()+'-'+i.user.id,deck=makeDeck(),bj={type:'blackjack',user:i.user.id,stake,deck,hand:[drawCard(deck),drawCard(deck)],dealer:[drawCard(deck),drawCard(deck)],status:'playing'};
+  g.tables['blackjack-'+id]=bj;
+  const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('casino:bj-hit:'+id).setLabel('Lapot kérek').setStyle(ButtonStyle.Primary),new ButtonBuilder().setCustomId('casino:bj-stand:'+id).setLabel('Megállok').setStyle(ButtonStyle.Success));
+  const natural=cardValue(bj.hand)===21;
+  if(natural){while(cardValue(bj.dealer)<17)bj.dealer.push(drawCard(deck));const dealer=cardValue(bj.dealer),won=dealer!==21,tie=dealer===21,payout=won?250:tie?100:0;bj.status='finished';p.balance+=payout;p.net+=payout;if(won)p.wins++;else if(!tie)p.losses++;save();await i.reply({embeds:[emb('🃏 Blackjack – végeredmény','Lapjaid: **'+showHand(bj.hand)+'** ('+cardValue(bj.hand)+')\\nOsztó: **'+showHand(bj.dealer)+'** ('+dealer+')\\n'+(won?'Blackjack! Nyeremény: **250 kredit**.':tie?'Döntetlen, a tét visszajár.':'Az osztó nyert.')+'\\nEgyenleg: **'+fmt(p.balance)+' kredit**')],ephemeral:true});return true}
+  save();await i.reply({embeds:[emb('🃏 Blackjack','Lapjaid: **'+showHand(bj.hand)+'** ('+cardValue(bj.hand)+')\\nOsztó: **'+bj.dealer[0].rank+bj.dealer[0].suit+'** és egy rejtett lap\\nVálassz: lapot kérsz vagy megállsz?')],components:[row],ephemeral:true});return true
+ }
+ if(action.startsWith('bj-hit:')||action.startsWith('bj-stand:')){
+  const hit=action.startsWith('bj-hit:'),id=action.slice(hit?7:9),bj=g.tables['blackjack-'+id];
+  if(!bj||bj.status!=='playing'){await i.reply({content:'Ez a blackjack-kör már lezárult.',ephemeral:true});return true}
+  if(bj.user!==i.user.id){await i.reply({content:'Ez nem a te blackjack-játékod.',ephemeral:true});return true}
+  const p=player(i.guildId,i.user.id);if(hit)bj.hand.push(drawCard(bj.deck));
+  let outcome='playing',payout=0;
+  if(cardValue(bj.hand)>21)outcome='lose';
+  else if(!hit){while(cardValue(bj.dealer)<17)bj.dealer.push(drawCard(bj.deck));const a=cardValue(bj.hand),b=cardValue(bj.dealer);outcome=b>21||a>b?'win':a===b?'tie':'lose'}
+  if(outcome!=='playing'){bj.status='finished';payout=outcome==='win'?190:outcome==='tie'?100:0;p.balance+=payout;p.net+=payout;if(outcome==='win')p.wins++;else if(outcome==='lose')p.losses++;save();await i.update({embeds:[emb('🃏 Blackjack – végeredmény','Lapjaid: **'+showHand(bj.hand)+'** ('+cardValue(bj.hand)+')\\nOsztó: **'+showHand(bj.dealer)+'** ('+cardValue(bj.dealer)+')\\n'+(outcome==='win'?'Nyertél!':outcome==='tie'?'Döntetlen, a tét visszajár.':'Túllépted a 21-et vagy az osztó nyert.')+'\\nElszámolás: **'+fmt(payout)+' kredit**\\nEgyenleg: **'+fmt(p.balance)+' kredit**')],components:[]});return true}
+  save();const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('casino:bj-hit:'+id).setLabel('Lap megint').setStyle(ButtonStyle.Primary),new ButtonBuilder().setCustomId('casino:bj-stand:'+id).setLabel('Megállok').setStyle(ButtonStyle.Success));
+  await i.update({embeds:[emb('🃏 Blackjack','Lapjaid: **'+showHand(bj.hand)+'** ('+cardValue(bj.hand)+')\\nOsztó: **'+bj.dealer[0].rank+bj.dealer[0].suit+'** és egy rejtett lap\\nMit lépsz?')],components:[row]});return true
+ }
+ if(['slot','roulette','dice'].includes(action)){await play(i,action);return true}
  if(action==='profile'){const p=player(i.guildId,i.user.id);save();await i.reply({embeds:[emb('👤 Kaszinóprofil','Játékos: **'+i.user.username+'**\nEgyenleg: **'+fmt(p.balance)+' kredit**\nJátékok: **'+p.games+'**\nGyőzelmek: **'+p.wins+'**\nVereségek: **'+p.losses+'**\nNettó eredmény: **'+(p.net>=0?'+':'-')+fmt(Math.abs(p.net))+' kredit**')],ephemeral:true});return true}
  if(action==='daily'){const p=player(i.guildId,i.user.id),now=Date.now(),day=86400000;if(now-p.lastDaily<day){const left=day-(now-p.lastDaily);await i.reply({content:'A napi bónuszt már felvetted. Várj még '+Math.floor(left/3600000)+' óra '+Math.ceil(left%3600000/60000)+' percet.',ephemeral:true});return true}p.lastDaily=now;p.balance+=DAILY;save();await i.reply({embeds:[emb('🎁 Napi bónusz','Jóváírtunk **'+fmt(DAILY)+' kreditet**. Egyenleged: **'+fmt(p.balance)+' kredit**.',0x3BA55D)],ephemeral:true});return true}
  if(action==='top'){const rows=Object.entries(g.players).sort((a,b)=>b[1].balance-a[1].balance).slice(0,10),desc=rows.length?rows.map((r,n)=>'**'+(n+1)+'.** <@'+r[0]+'> — '+fmt(r[1].balance)+' kredit').join('\n'):'Még nincs rangsorolt játékos.';await i.reply({embeds:[emb('🏆 Kaszinó toplista',desc)],ephemeral:true});return true}
