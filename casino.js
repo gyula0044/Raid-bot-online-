@@ -164,7 +164,7 @@ async function handleCasinoInteraction(i){
  }
  if(i.isModalSubmit()&&action==='duel-modal'){
   const opponentId=i.fields.getTextInputValue('opponent').trim(),stake=Number(i.fields.getTextInputValue('stake')),kind=i.fields.getTextInputValue('kind').trim().toLowerCase();
-  if(!/^\\d{17,20}$/.test(opponentId)||!Number.isInteger(stake)||stake<100||stake>10000||!['dice','coin'].includes(kind)){await i.reply({content:'Hibás ellenfél-azonosító, tét vagy játéktípus. A játék dice vagy coin lehet.',ephemeral:true});return true}
+  if(!/^[0-9]{17,20}$/.test(opponentId)||!Number.isInteger(stake)||stake<100||stake>10000||!['dice','coin'].includes(kind)){await i.reply({content:'Hibás ellenfél-azonosító, tét vagy játéktípus. A játék dice vagy coin lehet.',ephemeral:true});return true}
   if(opponentId===i.user.id){await i.reply({content:'Saját magadat nem hívhatod ki.',ephemeral:true});return true}
   const a=player(i.guildId,i.user.id);if(a.balance<stake){await i.reply({content:'Nincs elég kredited ehhez a téthez.',ephemeral:true});return true}
   const id=Date.now()+'-'+i.user.id+'-'+opponentId;g.tables['duel-'+id]={type:'duel',host:i.user.id,opponent:opponentId,stake,kind,status:'pending',createdAt:Date.now()};save();
