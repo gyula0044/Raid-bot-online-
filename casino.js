@@ -3,6 +3,7 @@ const {SlashCommandBuilder,EmbedBuilder,ActionRowBuilder,ButtonBuilder,ButtonSty
 const DIR=process.env.DATA_DIR||'/data';fs.mkdirSync(DIR,{recursive:true});
 const FILE=path.join(DIR,'casino.json');
 const START=10000,DAILY=1000;
+const RED_NUMBERS=new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
 const read=()=>{try{return JSON.parse(fs.readFileSync(FILE,'utf8'))}catch{return {guilds:{}}}};
 let db=read();db.guilds||(db.guilds={});
 function save(){const t=FILE+'.tmp';fs.writeFileSync(t,JSON.stringify(db,null,2));fs.renameSync(t,FILE)}
@@ -50,8 +51,8 @@ async function play(i,kind){
   win=r.every(x=>x===r[0])||new Set(r).size===2;payout=r.every(x=>x===r[0])?(r[0]==='7️⃣'?2500:1000):(win?250:0);
   title='🎰 Slot';desc=r.join('  ')+'\n'+(payout?'Nyeremény: **'+fmt(payout)+' kredit**':'Most nem nyertél.');
  }else if(kind==='roulette'){
-  const n=Math.floor(Math.random()*37);win=n!==0&&n%2===0;payout=win?190:0;title='🎡 Rulett';
-  desc='A kerék száma: **'+n+'**. A téted a pirosra szólt.\n'+(win?'Nyertél!':'Most nem nyertél.');
+  const n=Math.floor(Math.random()*37),color=n===0?'green':RED_NUMBERS.has(n)?'red':'black';win=color==='red';payout=win?190:0;title='🎡 Rulett';
+  desc='A kerék száma: **'+n+'** ('+(color==='green'?'zöld':color==='red'?'piros':'fekete')+'). A téted a pirosra szólt.\n'+(win?'Nyertél!':'Most nem nyertél.');
  }else if(kind==='dice'){
   const a=1+Math.floor(Math.random()*6),b=1+Math.floor(Math.random()*6);win=a+b>=8;payout=win?190:0;title='🎲 Kocka';desc='Dobás: **'+a+' + '+b+' = '+(a+b)+'**\n'+(win?'Nyertél!':'Most nem nyertél.');
  }else if(kind==='coin'){
@@ -185,7 +186,7 @@ async function handleCasinoInteraction(i){
   const entries=Object.entries(t.players);
   if(entries.length<2){await i.reply({content:'Legalább két játékosnak kell csatlakoznia.',ephemeral:true});return true}
   t.status='finished';
-  const n=Math.floor(Math.random()*37),color=n===0?'green':n%2===0?'red':'black';
+  const n=Math.floor(Math.random()*37),color=n===0?'green':RED_NUMBERS.has(n)?'red':'black';
   const lines=entries.map(([uid,side])=>{
    const p=player(i.guildId,uid),won=color!=='green'&&side===color,payout=won?190:0;
    p.balance+=payout;p.net=(p.net||0)+payout;if(won)p.wins++;else p.losses++;
