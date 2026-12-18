@@ -5,6 +5,7 @@ const {
  Client,GatewayIntentBits,PermissionFlagsBits,REST,Routes,SlashCommandBuilder,
  EmbedBuilder,ChannelType
 }=require('discord.js');
+const {casinoCommands,handleCasinoInteraction}=require('./casino');
 
 const TOKEN=process.env.DISCORD_TOKEN;
 if(!TOKEN) throw new Error('Missing DISCORD_TOKEN');
@@ -50,7 +51,8 @@ new SlashCommandBuilder().setName('automod').setDescription('Automatikus moderá
  .addSubcommand(s=>s.setName('spam').setDescription('Spamküszöb beállítása').addIntegerOption(o=>o.setName('darab').setDescription('Üzenetek száma (3–10)').setMinValue(3).setMaxValue(10).setRequired(true)))
  .addSubcommand(s=>s.setName('tiltott_szo').setDescription('Tiltott szó hozzáadása').addStringOption(o=>o.setName('szo').setDescription('Szó vagy kifejezés').setRequired(true).setMaxLength(50)))
  .addSubcommand(s=>s.setName('szo_torles').setDescription('Tiltott szó eltávolítása').addStringOption(o=>o.setName('szo').setDescription('Törlendő szó').setRequired(true).setMaxLength(50)))
- .addSubcommand(s=>s.setName('naplo').setDescription('Moderációs naplócsatorna beállítása').addChannelOption(o=>o.setName('csatorna').setDescription('Naplócsatorna').addChannelTypes(ChannelType.GuildText).setRequired(true)))
+ .addSubcommand(s=>s.setName('naplo').setDescription('Moderációs naplócsatorna beállítása').addChannelOption(o=>o.setName('csatorna').setDescription('Naplócsatorna').addChannelTypes(ChannelType.GuildText).setRequired(true))),
+...casinoCommands
 ];
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,GatewayIntentBits.MessageContent]});
 client.once('ready',async()=>{
@@ -62,7 +64,7 @@ client.on('messageCreate',async m=>{
  if(!m.guild||m.author.bot)return;
  const a=cfg(m.guild.id).settings.automod;if(!a?.enabled)return;
  const content=m.content||'',now=Date.now();
- const hitInvite=a.blockInvites&&/(discord\\.gg\\/|discord(app)?\\.com\\/invite\\/)/i.test(content);
+ const hitInvite=a.blockInvites&&/(discord\.gg\/|discord(app)?\.com\/invite\/)/i.test(content);
  const hitWord=(a.badWords||[]).some(w=>w&&content.toLowerCase().includes(w));
  const key=m.guild.id+':'+m.author.id,arr=recentMessages.get(key)||[];
  const recent=arr.filter(t=>now-t<a.spamWindow);recent.push(now);recentMessages.set(key,recent);
@@ -83,7 +85,9 @@ client.on('guildMemberAdd',m=>sendLog(m.guild,new EmbedBuilder().setColor(0x3BA5
 client.on('guildMemberRemove',m=>sendLog(m.guild,new EmbedBuilder().setColor(0xED4245).setTitle('Tag kilépett').setDescription(m.user.tag+' elhagyta a szervert.')));
 
 client.on('interactionCreate',async i=>{
- if(!i.isChatInputCommand()||!i.guildId)return;
+ if(!i.guildId)return;
+ try{if(await handleCasinoInteraction(i))return;}catch(e){console.error('Casino error:',e);if(i.isRepliable()&&!i.replied)await i.reply({content:'A kaszinó művelet nem sikerült. Próbáld újra később.',ephemeral:true}).catch(()=>{});return;}
+ if(!i.isChatInputCommand())return;
  const g=i.guildId,u=i.user.id,c=cfg(g),name=i.commandName;
  try{
   if(name==='embed'){
