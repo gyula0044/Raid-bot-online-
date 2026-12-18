@@ -27,3 +27,13 @@ Szükséges jogosultságok: View Channels, Send Messages, Embed Links, Read Mess
 - Az ideiglenes kitiltások lejáratát a bot 30 másodpercenként ellenőrzi.
 - A webes vezérlőpult beállítási API-ja még nincs összekötve ezzel a bottal.
 - A `DISCORD_TOKEN` soha ne kerüljön GitHubra.
+
+## Kaszinó modul
+- A kaszinó a Moderátor Bot része, külön `casino.js` modullal.
+- Nyilvános panel: `/kaszino-panel` (minden szervertag használhatja).
+- Saját egyenleg: `/kaszino-egyenleg`.
+- Admin: `/kaszino-admin egyenleg` és `/kaszino-admin statusz`.
+- Játékok: slot, rulett, blackjack, kocka, fej/írás; többjátékos kockapárbaj.
+- Kezdő egyenleg: 10 000 virtuális kredit; napi bónusz: 1 000 kredit.
+- A kaszinó adatai külön `casino.json` fájlban, a `DATA_DIR` alatt tárolódnak (Railway esetén a tartós `/data` volume-on).
+- A kreditek ingyenesek, nem vásárolhatók és nem válthatók valódi pénzre.
