@@ -30,10 +30,10 @@ Szükséges jogosultságok: View Channels, Send Messages, Embed Links, Read Mess
 
 ## Kaszinó modul
 - A kaszinó a Moderátor Bot része, külön `casino.js` modullal.
-- Nyilvános panel: `/kaszino-panel` (minden szervertag használhatja).
+- Nyilvános panel: `/kaszino-panel` (minden szervertag használhatja). A játékok, a közös rulett, az 1v1 kihívás és a bajnokság nevezése/kezelése a panel gombjaival elérhető; a játékosoknak nem kell külön játékparancsokat használniuk.
 - Saját egyenleg: `/kaszino-egyenleg`.
-- 1v1 kihívás: `/kaszino-parbaj ellenfel tet jatek` – a kihívott elfogadhatja vagy elutasíthatja; elfogadáskor mindkét féltől levonja az azonos tétet, a győztes kapja a teljes potot, döntetlennél visszajár a tét.
-- Bajnokság: `/kaszino-bajnoksag letrehozas` (100–5 000 kredit nevezési díj), `/kaszino-bajnoksag csatlakozas`, `/kaszino-bajnoksag statusz`, `/kaszino-bajnoksag inditas`. Kieséses, 2–8 fős verseny; a teljes nevezési díj a bajnoké.
+- 1v1 kihívás: a panel **1v1 párbaj** gombjával indítható; az ellenfél Discord-azonosítóját, a tétet és a játéktípust egy űrlapon lehet megadni. A kihívott elfogadhatja vagy elutasíthatja.
+- Bajnokság: a panel **Bajnokság létrehozása**, **Nevezés**, **Bajnokság állapota** és **Bajnokság indítása** gombjaival kezelhető. Kieséses, 2–8 fős verseny; a teljes nevezési díj a bajnoké.
 - Admin: `/kaszino-admin egyenleg` és `/kaszino-admin statusz`.
 - Játékok: slot, rulett, blackjack, kocka, fej/írás; közös többjátékos rulett (max. 10 fő); 1v1 kihívás kockával vagy pénzfeldobással; 2–8 fős kieséses bajnokság.
 - Kezdő egyenleg: 10 000 virtuális kredit; napi bónusz: 1 000 kredit.
