@@ -100,6 +100,8 @@ async function handleCasinoInteraction(i){
   const opponentId=i.fields.getTextInputValue('opponent').trim(),stake=Number(i.fields.getTextInputValue('stake')),kind=i.fields.getTextInputValue('kind').trim().toLowerCase();
   if(!/^[0-9]{17,20}$/.test(opponentId)||!Number.isInteger(stake)||stake<100||stake>10000||!['dice','coin'].includes(kind)){await i.reply({content:'Hibás ellenfél-azonosító, tét vagy játéktípus. A játék dice vagy coin lehet.',ephemeral:true});return true}
   if(opponentId===i.user.id){await i.reply({content:'Saját magadat nem hívhatod ki.',ephemeral:true});return true}
+  const opponentMember=await i.guild.members.fetch(opponentId).catch(()=>null);
+  if(!opponentMember||opponentMember.user.bot){await i.reply({content:'Csak ezen a Discord-szerveren lévő, nem bot felhasználót hívhatsz ki.',ephemeral:true});return true}
   const a=player(i.guildId,i.user.id);if(a.balance<stake){await i.reply({content:'Nincs elég kredited ehhez a téthez.',ephemeral:true});return true}
   const id=Date.now()+'-'+i.user.id+'-'+opponentId;g.tables['duel-'+id]={type:'duel',host:i.user.id,opponent:opponentId,stake,kind,status:'pending',createdAt:Date.now()};save();
   const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('casino:duel-accept:'+id).setLabel('Elfogadás').setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId('casino:duel-decline:'+id).setLabel('Elutasítás').setStyle(ButtonStyle.Danger));
