@@ -31,6 +31,12 @@ const casinoCommands=[
   .addIntegerOption(o=>o.setName('tet').setDescription('Mindkét játékos ennyit tesz fel').setRequired(true).setMinValue(100).setMaxValue(10000))
   .addStringOption(o=>o.setName('jatek').setDescription('Párbaj típusa').setRequired(true)
    .addChoices({name:'Kockapárbaj',value:'dice'},{name:'Pénzfeldobás',value:'coin'})),
+ new SlashCommandBuilder().setName('kaszino-bajnoksag').setDescription('Kaszinó bajnokság kezelése')
+  .addSubcommand(x=>x.setName('letrehozas').setDescription('Új kieséses bajnokság indítása')
+   .addIntegerOption(o=>o.setName('nevezesi_dij').setDescription('Nevezési díj játékosonként').setRequired(true).setMinValue(100).setMaxValue(5000)))
+  .addSubcommand(x=>x.setName('csatlakozas').setDescription('Csatlakozás a nyitott bajnoksághoz'))
+  .addSubcommand(x=>x.setName('inditas').setDescription('Bajnokság indítása (csak a szervező)'))
+  .addSubcommand(x=>x.setName('statusz').setDescription('Aktuális bajnokság állapota')),
  new SlashCommandBuilder().setName('kaszino-admin').setDescription('Kaszinó adminisztráció')
  .addSubcommand(s=>s.setName('egyenleg').setDescription('Játékos kreditjének módosítása')
   .addUserOption(o=>o.setName('tag').setDescription('Játékos').setRequired(true))
@@ -64,6 +70,49 @@ async function play(i,kind){
 }
 async function handleCasinoInteraction(i){
  if(!i.guildId)return false;
+ if(i.isChatInputCommand()&&i.commandName==='kaszino-bajnoksag'){
+  const g=gd(i.guildId),sub=i.options.getSubcommand();
+  const active=Object.entries(g.tables).find(([id,t])=>id.startsWith('tournament-')&&['open','running'].includes(t.status));
+  if(sub==='letrehozas'){
+   if(active){await i.reply({content:'Már van aktív bajnokság ezen a szerveren.',ephemeral:true});return true}
+   const fee=i.options.getInteger('nevezesi_dij',true),p=player(i.guildId,i.user.id);
+   if(p.balance<fee){await i.reply({content:'Nincs elég kredited a nevezési díjhoz.',ephemeral:true});return true}
+   const id=Date.now()+'-'+i.user.id;
+   g.tables['tournament-'+id]={type:'tournament',host:i.user.id,fee,players:[i.user.id],status:'open',createdAt:Date.now()};
+   p.balance-=fee;p.games++;p.net-=fee;save();
+   await i.reply({embeds:[emb('🏆 Kieséses kaszinóbajnokság','Szervező: '+i.user+'\\nNevezési díj: **'+fmt(fee)+' kredit/fő**\\nJátékosok: **1/8**\\n\\nA nevezés a kaszino-bajnoksag csatlakozas paranccsal lehetséges. Legalább 2, legfeljebb 8 játékos indulhat. A nevezési díj levonásra került.')]});return true
+  }
+  if(sub==='csatlakozas'){
+   if(!active||active[1].status!=='open'){await i.reply({content:'Jelenleg nincs nyitott bajnokság.',ephemeral:true});return true}
+   const t=active[1],p=player(i.guildId,i.user.id);
+   if(t.players.includes(i.user.id)){await i.reply({content:'Már beneveztél erre a bajnokságra.',ephemeral:true});return true}
+   if(t.players.length>=8){await i.reply({content:'A bajnokság megtelt (8/8).',ephemeral:true});return true}
+   if(p.balance<t.fee){await i.reply({content:'Nincs elég kredited a nevezési díjhoz.',ephemeral:true});return true}
+   p.balance-=t.fee;p.games++;p.net-=t.fee;t.players.push(i.user.id);save();
+   await i.reply({content:'Sikeresen beneveztél! Játékosok: **'+t.players.length+'/8**. Nevezési díj: **'+fmt(t.fee)+' kredit**.',ephemeral:true});return true
+  }
+  if(sub==='statusz'){
+   if(!active){await i.reply({content:'Nincs aktív bajnokság.',ephemeral:true});return true}
+   const t=active[1];await i.reply({embeds:[emb('🏆 Bajnokság állapota','Szervező: <@'+t.host+'>\\nNevezők: '+t.players.map(x=>'<@'+x+'>').join(', ')+'\\nNevezési díj: **'+fmt(t.fee)+' kredit/fő**\\nÁllapot: **'+(t.status==='open'?'Nevezés nyitva':'Folyamatban')+'**')],ephemeral:true});return true
+  }
+  if(sub==='inditas'){
+   if(!active||active[1].status!=='open'){await i.reply({content:'Nincs indítható bajnokság.',ephemeral:true});return true}
+   const t=active[1];if(t.host!==i.user.id){await i.reply({content:'Csak a szervező indíthatja a bajnokságot.',ephemeral:true});return true}
+   if(t.players.length<2){await i.reply({content:'Legalább két játékos szükséges.',ephemeral:true});return true}
+   t.status='running';let round=t.players.slice(),roundNo=1,report=[];
+   while(round.length>1){
+    const next=[];
+    for(let n=0;n<round.length;n+=2){
+     if(n+1>=round.length){next.push(round[n]);report.push('**'+roundNo+'. kör:** <@'+round[n]+'> erőnyerőként továbbjutott.');continue}
+     const a=1+Math.floor(Math.random()*6),b=1+Math.floor(Math.random()*6),winner=a===b?(Math.random()<.5?round[n]:round[n+1]):(a>b?round[n]:round[n+1]);
+     next.push(winner);report.push('**'+roundNo+'. kör:** <@'+round[n]+'> ('+a+') vs <@'+round[n+1]+'> ('+b+') → <@'+winner+'> továbbjut.');
+    }
+    round=next;roundNo++;
+   }
+   const champ=round[0],pot=t.players.length*t.fee,cp=player(i.guildId,champ);cp.balance+=pot;cp.net+=pot;cp.wins++;cp.tournamentWins=(cp.tournamentWins||0)+1;t.status='finished';t.winner=champ;t.pot=pot;save();
+   await i.reply({embeds:[emb('🏆 Bajnokság végeredménye',report.join('\\n')+'\\n\\n👑 Bajnok: <@'+champ+'>\\nNyeremény: **'+fmt(pot)+' kredit** ('+t.players.length+' nevező × '+fmt(t.fee)+' kredit).')]});return true
+  }
+ }
  if(i.isChatInputCommand()&&i.commandName==='kaszino-parbaj'){
   const opponent=i.options.getUser('ellenfel',true),stake=i.options.getInteger('tet',true),kind=i.options.getString('jatek',true);
   if(opponent.bot||opponent.id===i.user.id){await i.reply({content:'Botot vagy saját magadat nem hívhatod ki.',ephemeral:true});return true}
