@@ -62,7 +62,7 @@ client.on('messageCreate',async m=>{
  if(!m.guild||m.author.bot)return;
 
  // !tagok @rang — nyilvánosan megpingeli a rangot, majd kilistázza a rang tagjait.
- const tagokMatch=m.content.trim().match(/^!tagok(?:\\s+<@&([0-9]{17,20})>|\\s+([0-9]{17,20}))?$/i);
+ const tagokMatch=m.content.trim().match(/^!tagok(?:\s+<@&([0-9]{17,20})>|\s+([0-9]{17,20}))?$/i);
  if(tagokMatch){
   if(!tagokMatch[1]&&!tagokMatch[2])return m.reply('Használat: `!tagok @rang` — add meg a kilistázandó rangot.');
   const canUse=m.memberPermissions?.has(PermissionFlagsBits.ModerateMembers)||
@@ -77,12 +77,12 @@ client.on('messageCreate',async m=>{
    const members=[...role.members.values()]
     .filter(member=>!member.user.bot)
     .sort((a,b)=>a.displayName.localeCompare(b.displayName,'hu'));
-   const header='📢 **Rangtagok – '+role.name+'**\\n🔔 <@&'+role.id+'>\\n👥 **Tagok száma: '+members.length+'**';
+   const header='📢 **Rangtagok – '+role.name+'**\n🔔 <@&'+role.id+'>\n👥 **Tagok száma: '+members.length+'**';
    const lines=members.length?members.map((member,index)=>(index+1)+'. '+member.displayName):['Jelenleg nincs tag ezen a rangon.'];
    const chunks=[];let current=header;
    for(const line of lines){
-    if((current+'\\n'+line).length>1900){chunks.push(current);current=line;}
-    else current+='\\n'+line;
+    if((current+'\n'+line).length>1900){chunks.push(current);current=line;}
+    else current+='\n'+line;
    }
    chunks.push(current);
    for(let index=0;index<chunks.length;index++){
@@ -112,8 +112,8 @@ client.on('messageCreate',async m=>{
 });
 const recentMessages=new Map();
 async function sendLog(guild,embed){const a=cfg(guild.id).settings.automod, ch=a?.logChannelId?await guild.channels.fetch(a.logChannelId).catch(()=>null):null;if(ch?.isTextBased())await ch.send({embeds:[embed]}).catch(()=>{});}
-client.on('messageDelete',m=>{if(m.guild&&!m.author?.bot)sendLog(m.guild,new EmbedBuilder().setColor(0xD4AF37).setTitle('Üzenet törölve').setDescription('Csatorna: <#'+m.channelId+'>\\nSzerző: '+(m.author?.tag||'Ismeretlen')).addFields({name:'Üzenet',value:(m.content||'Nem elérhető').slice(0,1000)}));});
-client.on('messageUpdate',(oldM,newM)=>{if(newM.guild&&!newM.author?.bot&&oldM.content!==newM.content)sendLog(newM.guild,new EmbedBuilder().setColor(0xD4AF37).setTitle('Üzenet szerkesztve').setDescription('Csatorna: <#'+newM.channelId+'>\\nSzerző: '+(newM.author?.tag||'Ismeretlen')).addFields({name:'Előtte',value:(oldM.content||'Nem elérhető').slice(0,900)},{name:'Utána',value:(newM.content||'Nem elérhető').slice(0,900)}));});
+client.on('messageDelete',m=>{if(m.guild&&!m.author?.bot)sendLog(m.guild,new EmbedBuilder().setColor(0xD4AF37).setTitle('Üzenet törölve').setDescription('Csatorna: <#'+m.channelId+'>\nSzerző: '+(m.author?.tag||'Ismeretlen')).addFields({name:'Üzenet',value:(m.content||'Nem elérhető').slice(0,1000)}));});
+client.on('messageUpdate',(oldM,newM)=>{if(newM.guild&&!newM.author?.bot&&oldM.content!==newM.content)sendLog(newM.guild,new EmbedBuilder().setColor(0xD4AF37).setTitle('Üzenet szerkesztve').setDescription('Csatorna: <#'+newM.channelId+'>\nSzerző: '+(newM.author?.tag||'Ismeretlen')).addFields({name:'Előtte',value:(oldM.content||'Nem elérhető').slice(0,900)},{name:'Utána',value:(newM.content||'Nem elérhető').slice(0,900)}));});
 client.on('guildMemberAdd',m=>sendLog(m.guild,new EmbedBuilder().setColor(0x3BA55D).setTitle('Új tag').setDescription(m.user.tag+' csatlakozott.')));
 client.on('guildMemberRemove',m=>sendLog(m.guild,new EmbedBuilder().setColor(0xED4245).setTitle('Tag kilépett').setDescription(m.user.tag+' elhagyta a szervert.')));
 
@@ -146,7 +146,7 @@ client.on('interactionCreate',async i=>{
   if(name==='automod'){
    if(!isAdmin(i))return reply(i,'Az automod beállításához szerveradmin jogosultság kell.');
    const sub=i.options.getSubcommand(),a=c.settings.automod||(c.settings.automod={enabled:false,blockInvites:false,spamLimit:5,spamWindow:7000,badWords:[],logChannelId:''});
-   if(sub==='status')return reply(i,'Automod: **'+(a.enabled?'bekapcsolva':'kikapcsolva')+'**\\nMeghívószűrés: '+(a.blockInvites?'be':'ki')+'\\nSpamküszöb: '+a.spamLimit+' üzenet / 7 mp\\nTiltott szavak: '+(a.badWords.length?a.badWords.join(', '):'nincs')+'\\nNapló: '+(a.logChannelId?'<#'+a.logChannelId+'>':'nincs beállítva'));
+   if(sub==='status')return reply(i,'Automod: **'+(a.enabled?'bekapcsolva':'kikapcsolva')+'**\nMeghívószűrés: '+(a.blockInvites?'be':'ki')+'\nSpamküszöb: '+a.spamLimit+' üzenet / 7 mp\nTiltott szavak: '+(a.badWords.length?a.badWords.join(', '):'nincs')+'\nNapló: '+(a.logChannelId?'<#'+a.logChannelId+'>':'nincs beállítva'));
    if(sub==='bekapcsol')a.enabled=true;
    if(sub==='kikapcsol')a.enabled=false;
    if(sub==='meghivok')a.blockInvites=i.options.getBoolean('engedelyezve',true);
@@ -166,7 +166,7 @@ client.on('interactionCreate',async i=>{
   if(name==='notes'){
    if(!isMod(i))return reply(i,'Nincs jogosultságod.');
    const t=i.options.getUser('tag',true),list=c.settings.notes?.[t.id]||[];
-   return reply(i,list.length?list.slice(-10).map(x=>new Date(x.at).toLocaleString('hu-HU')+' • '+x.text+' • <@'+x.modId+'>').join('\\n'):'Ehhez a taghoz nincs megjegyzés.');
+   return reply(i,list.length?list.slice(-10).map(x=>new Date(x.at).toLocaleString('hu-HU')+' • '+x.text+' • <@'+x.modId+'>').join('\n'):'Ehhez a taghoz nincs megjegyzés.');
   }
   if(name==='nickname'){
    if(!i.memberPermissions.has(PermissionFlagsBits.ManageNicknames))return reply(i,'Ehhez Becenevek kezelése jogosultság kell.');
