@@ -12,7 +12,7 @@ Magyar nyelvű, több Discord-szervert támogató moderációs bot Discord.js 14
 ## Railway telepítés
 - Build: `npm install`
 - Start: `npm start`
-- Environment: `DISCORD_TOKEN` (titkos bot token)
+- Environment: `DISCORD_TOKEN` vagy `BOT_TOKEN` (titkos bot token)
 - Persistent Volume: mount `/data`
 - Opcionális: `DATA_DIR=/data`
 
