@@ -6,7 +6,7 @@ const {
  EmbedBuilder,ChannelType
 }=require('discord.js');
 
-const TOKEN=process.env.DISCORD_TOKEN;
+const TOKEN=process.env.DISCORD_TOKEN||process.env.BOT_TOKEN;
 if(!TOKEN) throw new Error('Missing DISCORD_TOKEN');
 const DATA_DIR=process.env.DATA_DIR||'/data';
 fs.mkdirSync(DATA_DIR,{recursive:true});
