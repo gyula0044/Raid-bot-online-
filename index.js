@@ -22,6 +22,7 @@ const reply=(i,content)=>i.reply({content,ephemeral:true});
 const durationMs=s=>{const m=String(s).match(/^(\d+)(m|h|d)$/i);if(!m)return null;return Number(m[1])*({m:60000,h:3600000,d:86400000}[m[2].toLowerCase()])};
 const fmt=ms=>{const n=Math.max(0,Math.floor(ms/1000));const d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60);return [d&&d+'n',h&&h+'ó',m&&m+'p'].filter(Boolean).join(' ')||'1 perc alatt'};
 const commands=[
+new SlashCommandBuilder().setName('parancsok').setDescription('A Moderátor Bot parancsainak és használatának súgója'),
 new SlashCommandBuilder().setName('warn').setDescription('Figyelmeztetés').addUserOption(o=>o.setName('tag').setDescription('Tag').setRequired(true)).addStringOption(o=>o.setName('indok').setDescription('Indok').setRequired(true).setMaxLength(500)),
 new SlashCommandBuilder().setName('warnings').setDescription('Figyelmeztetések megtekintése').addUserOption(o=>o.setName('tag').setDescription('Tag').setRequired(true)),
 new SlashCommandBuilder().setName('clearwarns').setDescription('Figyelmeztetések törlése').addUserOption(o=>o.setName('tag').setDescription('Tag').setRequired(true)).addStringOption(o=>o.setName('indok').setDescription('Indok')),
@@ -121,6 +122,20 @@ client.on('interactionCreate',async i=>{
  if(!i.isChatInputCommand()||!i.guildId)return;
  const g=i.guildId,u=i.user.id,c=cfg(g),name=i.commandName;
  try{
+  if(name==='parancsok'){
+   const help=new EmbedBuilder().setColor(0xD4AF37)
+    .setTitle('📖 ROB RUN HUNGARY | Moderátor Bot – Parancsok')
+    .setDescription('A moderációs, naplózási és automatikus védelmi funkciók használati útmutatója.')
+    .addFields(
+     {name:'⚠️ Figyelmeztetések és előzmények',value:'`/warn tag indok` – Figyelmeztetést rögzít.\n`/warnings tag` – Megmutatja a tag figyelmeztetéseit.\n`/clearwarns tag` – Törli a tag figyelmeztetéseit (admin).\n`/history tag` – Megmutatja a moderációs előzményeket.'},
+     {name:'🔨 Szankciók',value:'`/timeout tag ido indok` – Időkorlátozás (pl. 10m, 2h, 1d; max. 28 nap).\n`/untimeout tag` – Feloldja az időkorlátozást.\n`/kick tag indok` – Kirúgja a tagot.\n`/ban tag indok` – Kitiltja a tagot.\n`/tempban tag ido indok` – Ideiglenesen kitilt; lejáratkor automatikusan feloldja.\n`/unban felhasznalo_id` – Feloldja a kitiltást.'},
+     {name:'🧹 Csatorna és felhasználó',value:'`/purge db` – Töröl 1–100 üzenetet.\n`/lock` / `/unlock` – Lezárja vagy feloldja az aktuális csatornát.\n`/slowmode masodperc` – Beállítja a lassú módot.\n`/userinfo tag` – Felhasználói adatokat mutat.\n`/nickname tag nev` – Becenevet módosít.'},
+     {name:'📝 Moderátori eszközök',value:'`/note tag megjegyzes` – Belső moderátori megjegyzést ment.\n`/notes tag` – Megmutatja a megjegyzéseket.\n`/modstats` – Moderátori statisztikákat jelenít meg.\n`/embed cim leiras csatorna` – Embed üzenetet küld a kiválasztott csatornába.'},
+     {name:'🛡️ Automod és ranglista',value:'`/automod status` – Automod állapot.\n`/automod bekapcsol` / `kikapcsol` – Védelem be- és kikapcsolása.\n`/automod meghivok engedelyezve` – Meghívólink-szűrés.\n`/automod spam darab` – Spamküszöb.\n`/automod tiltott_szo szo` / `szo_torles szo` – Tiltott szavak kezelése.\n`/automod naplo csatorna` – Naplócsatorna beállítása.\n`!tagok @rang` – Kilistázza a rang tagjait (moderátori vagy rangkezelési jogosultság kell).'},
+     {name:'🔐 Jogosultságok',value:'A szankciós és moderációs parancsokhoz megfelelő moderátori jogosultság szükséges. A beállításokat, figyelmeztetések törlését és az automodot szerveradmin kezelheti; egyes csatornaműveletekhez külön csatornakezelési vagy üzenetkezelési jog kell.'}
+    ).setFooter({text:'Rob Run Hungary • Moderátor Bot'});
+   return i.reply({embeds:[help],ephemeral:true});
+  }
   if(name==='embed'){
    if(!isAdmin(i))return reply(i,'Az embed küldéséhez szerveradmin jogosultság kell.');
    const title=i.options.getString('cim',true),description=i.options.getString('leiras',true),rawColor=i.options.getString('szin')||'#D4AF37',channel=i.options.getChannel('csatorna',true);
