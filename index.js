@@ -59,12 +59,17 @@ client.once('ready',async()=>{
  try{await new REST({version:'10'}).setToken(TOKEN).put(Routes.applicationCommands(client.user.id),{body:commands.map(x=>x.toJSON())});console.log('Global slash commands registered.')}catch(e){console.error('Command registration failed:',e)}
 });
 
+// Védi a !tagok parancsot az ugyanazon üzenet ismételt feldolgozásától.
+const processedTagokMessages=new Set();
 client.on('messageCreate',async m=>{
  if(!m.guild||m.author.bot)return;
 
  // !tagok @rang — nyilvánosan megpingeli a rangot, majd kilistázza a rang tagjait.
  const tagokMatch=m.content.trim().match(/^!tagok(?:\s+<@&([0-9]{17,20})>|\s+([0-9]{17,20}))?$/i);
  if(tagokMatch){
+  if(processedTagokMessages.has(m.id))return;
+  processedTagokMessages.add(m.id);
+  if(processedTagokMessages.size>2000)processedTagokMessages.clear();
   if(!tagokMatch[1]&&!tagokMatch[2])return m.reply('Használat: \`!tagok @rang\` — add meg a kilistázandó rangot.');
   const canUse=m.memberPermissions?.has(PermissionFlagsBits.ModerateMembers)||
    m.memberPermissions?.has(PermissionFlagsBits.ManageRoles)||
@@ -75,9 +80,13 @@ client.on('messageCreate',async m=>{
   if(!role)return m.reply('❌ Nem találom ezt a rangot ezen a szerveren.');
   try{
    await m.guild.members.fetch();
-   const members=[...role.members.values()]
-    .filter(member=>!member.user.bot)
-    .sort((a,b)=>a.displayName.localeCompare(b.displayName,'hu'));
+   // Egy Discord-felhasználó csak egyszer kerülhet a listába (Discord ID alapján).
+   const uniqueMembers=new Map();
+   for(const member of role.members.values()){
+    if(!member.user.bot&&!uniqueMembers.has(member.id))uniqueMembers.set(member.id,member);
+   }
+   const members=[...uniqueMembers.values()]
+    .sort((a,b)=>a.displayName.localeCompare(b.displayName,'hu')||a.id.localeCompare(b.id));
    const header='📢 **Rangtagok – '+role.name+'**\n🔔 <@&'+role.id+'>\n👥 **Tagok száma: '+members.length+'**';
    const lines=members.length?members.map((member,index)=>(index+1)+'. '+member.displayName):['Jelenleg nincs tag ezen a rangon.'];
    const chunks=[];let current=header;
