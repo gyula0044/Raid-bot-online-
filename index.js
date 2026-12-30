@@ -59,52 +59,6 @@ client.once('ready',async()=>{
  try{await new REST({version:'10'}).setToken(TOKEN).put(Routes.applicationCommands(client.user.id),{body:commands.map(x=>x.toJSON())});console.log('Global slash commands registered.')}catch(e){console.error('Command registration failed:',e)}
 });
 
-// Védi a !tagok parancsot az ugyanazon üzenet ismételt feldolgozásától.
-const processedTagokMessages=new Set();
-client.on('messageCreate',async m=>{
- if(!m.guild||m.author.bot)return;
-
- // !tagok @rang — nyilvánosan megpingeli a rangot, majd kilistázza a rang tagjait.
- const tagokMatch=m.content.trim().match(/^!tagok(?:\s+<@&([0-9]{17,20})>|\s+([0-9]{17,20}))?$/i);
- if(tagokMatch){
-  if(processedTagokMessages.has(m.id))return;
-  processedTagokMessages.add(m.id);
-  if(processedTagokMessages.size>2000)processedTagokMessages.clear();
-  if(!tagokMatch[1]&&!tagokMatch[2])return m.reply('Használat: \`!tagok @rang\` — add meg a kilistázandó rangot.');
-  const canUse=m.memberPermissions?.has(PermissionFlagsBits.ModerateMembers)||
-   m.memberPermissions?.has(PermissionFlagsBits.ManageRoles)||
-   m.memberPermissions?.has(PermissionFlagsBits.Administrator);
-  if(!canUse)return m.reply('❌ Ehhez moderátori vagy rangkezelési jogosultság szükséges.');
-  const roleId=tagokMatch[1]||tagokMatch[2];
-  const role=await m.guild.roles.fetch(roleId).catch(()=>null);
-  if(!role)return m.reply('❌ Nem találom ezt a rangot ezen a szerveren.');
-  try{
-   await m.guild.members.fetch();
-   // Egy Discord-felhasználó csak egyszer kerülhet a listába (Discord ID alapján).
-   const uniqueMembers=new Map();
-   for(const member of role.members.values()){
-    if(!member.user.bot&&!uniqueMembers.has(member.id))uniqueMembers.set(member.id,member);
-   }
-   const members=[...uniqueMembers.values()]
-    .sort((a,b)=>a.displayName.localeCompare(b.displayName,'hu')||a.id.localeCompare(b.id));
-   const header='📢 **Rangtagok – '+role.name+'**\n🔔 <@&'+role.id+'>\n👥 **Tagok száma: '+members.length+'**';
-   const lines=members.length?members.map((member,index)=>(index+1)+'. '+member.displayName):['Jelenleg nincs tag ezen a rangon.'];
-   const chunks=[];let current=header;
-   for(const line of lines){
-    if((current+'\n'+line).length>1900){chunks.push(current);current=line;}
-    else current+='\n'+line;
-   }
-   chunks.push(current);
-   for(let index=0;index<chunks.length;index++){
-    await m.channel.send({content:chunks[index],allowedMentions:{roles:index===0?[role.id]:[],parse:[]}});
-   }
-  }catch(error){
-   console.error('!tagok hiba:',error);
-   await m.reply('❌ Nem sikerült lekérni a rang tagjait. Ellenőrizd a bot rangsorát és a Server Members Intent beállítást.').catch(()=>{});
-  }
-  return;
- }
-
  const a=cfg(m.guild.id).settings.automod;if(!a?.enabled)return;
  const content=m.content||'',now=Date.now();
  const hitInvite=a.blockInvites&&/(discord\\.gg\\/|discord(app)?\\.com\\/invite\\/)/i.test(content);
@@ -140,7 +94,7 @@ client.on('interactionCreate',async i=>{
      {name:'🔨 Szankciók',value:'`/timeout tag ido indok` – Időkorlátozás (pl. 10m, 2h, 1d; max. 28 nap).\n`/untimeout tag` – Feloldja az időkorlátozást.\n`/kick tag indok` – Kirúgja a tagot.\n`/ban tag indok` – Kitiltja a tagot.\n`/tempban tag ido indok` – Ideiglenesen kitilt; lejáratkor automatikusan feloldja.\n`/unban felhasznalo_id` – Feloldja a kitiltást.'},
      {name:'🧹 Csatorna és felhasználó',value:'`/purge db` – Töröl 1–100 üzenetet.\n`/lock` / `/unlock` – Lezárja vagy feloldja az aktuális csatornát.\n`/slowmode masodperc` – Beállítja a lassú módot.\n`/userinfo tag` – Felhasználói adatokat mutat.\n`/nickname tag nev` – Becenevet módosít.'},
      {name:'📝 Moderátori eszközök',value:'`/note tag megjegyzes` – Belső moderátori megjegyzést ment.\n`/notes tag` – Megmutatja a megjegyzéseket.\n`/modstats` – Moderátori statisztikákat jelenít meg.\n`/embed cim leiras csatorna` – Embed üzenetet küld a kiválasztott csatornába.'},
-     {name:'🛡️ Automod és ranglista',value:'`/automod status` – Automod állapot.\n`/automod bekapcsol` / `kikapcsol` – Védelem be- és kikapcsolása.\n`/automod meghivok engedelyezve` – Meghívólink-szűrés.\n`/automod spam darab` – Spamküszöb.\n`/automod tiltott_szo szo` / `szo_torles szo` – Tiltott szavak kezelése.\n`/automod naplo csatorna` – Naplócsatorna beállítása.\n`!tagok @rang` – Kilistázza a rang tagjait (moderátori vagy rangkezelési jogosultság kell).'},
+     {name:'🛡️ Automod és ranglista',value:'`/automod status` – Automod állapot.\n`/automod bekapcsol` / `kikapcsol` – Védelem be- és kikapcsolása.\n`/automod meghivok engedelyezve` – Meghívólink-szűrés.\n`/automod spam darab` – Spamküszöb.\n`/automod tiltott_szo szo` / `szo_torles szo` – Tiltott szavak kezelése.\n`/automod naplo csatorna` – Naplócsatorna beállítása.'},
      {name:'🔐 Jogosultságok',value:'A szankciós és moderációs parancsokhoz megfelelő moderátori jogosultság szükséges. A beállításokat, figyelmeztetések törlését és az automodot szerveradmin kezelheti; egyes csatornaműveletekhez külön csatornakezelési vagy üzenetkezelési jog kell.'}
     ).setFooter({text:'Rob Run Hungary • Moderátor Bot'});
    return i.reply({embeds:[help],ephemeral:true});
